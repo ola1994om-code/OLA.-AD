@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>مركز حسابات OLA</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --bg:#07224e; --bg2:#0a2e6d; --card:#0e3d94; --ink:#f1f5ff; --muted:#c7dbff;
+    --brand:#d4af37; --ok:#22c55e; --warn:#f59e0b; --danger:#ef4444; --line:#d4af3744;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,Segoe UI,Tahoma;background:linear-gradient(120deg,var(--bg),var(--bg2));color:var(--ink)}
+  
+  /* الشاشة الكاملة للحظر - مدمجة مع ألوان OLA */
+  .ban-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(7, 34, 78, 0.98); z-index: 9999; display: flex; justify-content: center; align-items: center; padding: 15px; backdrop-filter: blur(15px); }
+  .ban-fullscreen { width: 100%; max-width: 800px; text-align: center; animation: zoomIn 0.4s ease-out; }
+  .ban-icon { font-size: 70px; color: var(--danger); margin-bottom: 10px; animation: pulse 2s infinite; }
+  .ban-title { color: var(--danger); font-size: 36px; margin-bottom: 15px; font-weight: bold; }
+  .info-box { background: rgba(10, 46, 109, 0.8); border: 1px solid var(--line); padding: 15px; border-radius: 12px; margin: 15px 0; text-align: right; }
+  .info-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px dashed var(--line); font-size: 15px; }
+  .info-row:last-child { border-bottom: none; }
+  .info-label { color: var(--muted); }
+  .info-value { color: var(--ink); font-weight: bold; }
+  
+  .countdown-box { background: var(--bg); border: 2px solid var(--line); padding: 15px 8px; border-radius: 16px; margin: 25px 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .countdown-item { display: flex; flex-direction: column; align-items: center; background: rgba(255,255,255,0.05); padding: 10px 4px; border-radius: 8px; min-width: 0;}
+  .countdown-num { font-size: 22px; font-weight: bold; color: var(--warn); line-height: 1; }
+  .countdown-label { font-size: 12px; color: var(--muted); margin-top: 6px; white-space: nowrap; }
+  
+  .security-notice { font-size: 22px; font-weight: bold; color: var(--warn); margin-top: 25px; text-shadow: 0 0 10px rgba(245, 158, 11, 0.3); }
+  @keyframes pulse { 0% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.05); opacity: 0.8; } 100% { transform: scale(1); opacity: 1; } }
+  @keyframes zoomIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  .wrap{max-width:1100px;margin:24px auto;padding:12px}
+  .nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:16px;padding:10px}
+  .tab{border:1px solid var(--line);background:transparent;color:var(--ink);padding:10px 14px;border-radius:999px;cursor:pointer; font-size:15px;}
+  .tab.active{background:var(--brand);border-color:var(--brand);color:#07224e;font-weight:bold;}
+  .tab[disabled]{opacity:.45;cursor:not-allowed}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.06)); border:1px solid var(--line); border-radius:18px; padding:16px; margin-bottom:12px; box-shadow:0 10px 40px rgba(0,0,0,.25)}
+  h1,h2,h3{margin:.2em 0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .rowline{display:grid;grid-template-columns:180px 1fr; gap:10px; align-items:center}
+  input,select,button,textarea{width:100%; padding:12px; border-radius:12px; border:1px solid var(--line); background:rgba(255,255,255,.1); color:var(--ink); font-size:16px}
+  input::placeholder{color:#e9f3ffaa}
+  button{background:var(--brand); border-color:var(--brand); color:#07224e; font-weight:bold; cursor:pointer; transition:0.2s;}
+  button:active{transform:scale(0.97);}
+  button.ghost{background:transparent; color:var(--brand)}
+  button.danger{background:var(--danger); border-color:var(--danger); color:white}
+  .muted{color:var(--muted); font-size:14px}
+  .banner{padding:12px;border-radius:12px; border:1px solid var(--line); background:rgba(255,255,255,.09); margin-bottom:10px}
+  .banner.warn{background:#3f2d08;border-color:#7a560f}
+  .banner.err{background:#51181a;border-color:#8b2a2d}
+  .right{ text-align:left; direction:ltr }
+  .hidden{display:none !important;}
+  .list{display:flex;flex-direction:column;gap:8px;max-height:450px;overflow:auto; padding-right:5px;}
+  .item{padding:10px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.06)}
+  
+  .stats-bar { display: flex; justify-content: space-evenly; align-items: center; background: rgba(0, 0, 0, 0.15); padding: 14px 10px; border-radius: 12px; margin: 16px 0; border: 1px solid var(--line); }
+  .stat-item { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; }
+  .stat-val { font-size: 22px; font-weight: bold; color: var(--brand); }
+  .stat-label { font-size: 14px; color: var(--muted); }
+  .stat-divider { width: 1px; height: 40px; background: var(--line); opacity: 0.5; }
+
+  .msg-item { display: flex; gap: 12px; background: rgba(255,255,255,0.06); padding: 14px; border-radius: 14px; border: 1px solid var(--line); transition: background 0.2s; }
+  .msg-item:hover { background: rgba(255,255,255,0.1); }
+  .msg-avatar { width: 50px; height: 50px; border-radius: 50%; object-fit: cover; border: 2px solid var(--brand); flex-shrink: 0; background: var(--bg); }
+  .msg-content { flex: 1; }
+  .msg-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; }
+  .msg-name { font-weight: bold; font-size: 15px; color: var(--brand); margin-bottom: 2px; }
+  .msg-ola { font-size: 12px; color: var(--muted); background: rgba(0,0,0,0.2); padding: 2px 6px; border-radius: 4px; display:inline-block;}
+  .msg-badge { font-size: 11px; padding: 2px 6px; border-radius: 4px; white-space:nowrap; }
+  .msg-badge.in { background: rgba(34, 197, 94, 0.2); color: #22c55e; }
+  .msg-badge.out { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
+  .msg-title { font-weight: bold; font-size: 15px; margin-bottom: 6px; color: #fff;}
+  .msg-body { font-size: 14px; line-height: 1.6; white-space: pre-wrap; color: var(--ink); background: rgba(0,0,0,0.1); padding: 10px; border-radius: 8px;}
+  .msg-img { max-width: 100%; max-height: 250px; border-radius: 8px; margin-top: 10px; border: 1px solid var(--line); object-fit: contain; background:rgba(0,0,0,0.2);}
+  
+  .account-switcher { display:flex; flex-direction:column; gap:10px; margin-top:15px; }
+</style>
+</head>
+<body>
+
+<div id="ban-fullscreen-view" class="hidden">
+  <div class="ban-overlay">
+    <div class="ban-fullscreen">
+      <div class="ban-icon">🛑</div>
+      <div class="ban-title">تم حظرك !</div>
+      
+      <div class="info-box">
+        <div class="info-row">
+          <span class="info-label">سبب الحظر:</span>
+          <span class="info-value" id="bf-reason">—</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">مدة الحظر:</span>
+          <span class="info-value" id="bf-duration" style="color: var(--danger);">—</span>
+        </div>
+      </div>
+
+      <div class="countdown-box" id="bf-countdown-box">
+        <div class="countdown-item"><span class="countdown-num" id="bf-mo">00</span><span class="countdown-label">شهور</span></div>
+        <div class="countdown-item"><span class="countdown-num" id="bf-d">00</span><span class="countdown-label">أيام</span></div>
+        <div class="countdown-item"><span class="countdown-num" id="bf-h">00</span><span class="countdown-label">ساعات</span></div>
+        <div class="countdown-item"><span class="countdown-num" id="bf-m">00</span><span class="countdown-label">دقائق</span></div>
+        <div class="countdown-item"><span class="countdown-num" id="bf-s">00</span><span class="countdown-label">ثواني</span></div>
+      </div>
+      
+      <div class="security-notice">راجع مركز الأمن الرقمي لفك الحظر</div>
+      
+      <div style="display:flex; justify-content:center; gap:12px; margin-top:40px;">
+        <button id="btn-switch-banned" class="ghost" style="width:auto; border-color:var(--brand); color:var(--brand); padding: 10px 24px;">تبديل الحساب</button>
+        <button class="ghost danger" style="width:auto; border-color:var(--danger); color:var(--danger); padding: 10px 24px;" onclick="if(navigator.app){navigator.app.exitApp();}else{window.close();history.back();}">إغلاق التطبيق</button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div class="wrap" id="main-app-wrap">
+
+  <div class="nav" id="topbar" style="display:none">
+    <button id="tab-profile"   class="tab active">الرئيسية</button>
+    <button id="tab-control"   class="tab">التحكم</button>
+    <button id="tab-messages"  class="tab">الرسائل</button>
+    <button id="tab-notifs"    class="tab">الإشعارات</button>
+    <button id="tab-change"    class="tab hidden">تغيير</button>
+    <span style="flex:1"></span>
+    <button id="btn-logout"    class="tab danger">تبديل الحساب</button>
+  </div>
+
+  <div id="view-start" class="card">
+    <div style="text-align:center; margin-bottom:20px;">
+      <h2 style="color:var(--brand); font-size:28px;">OLA Accounts</h2>
+      <div class="muted">مرحباً بك في المركز الموحد لإدارة الحسابات</div>
+    </div>
+    
+    <div id="saved-accounts-container" class="hidden">
+      <h4 style="margin-bottom:10px; color:var(--muted);">حساباتك المحفوظة على هذا الجهاز:</h4>
+      <div id="saved-accounts-list" class="account-switcher"></div>
+      <hr style="border-color:var(--line); opacity:.5; margin:20px 0;">
+    </div>
+
+    <div class="grid2">
+      <button id="btn-go-login">تسجيل الدخول</button>
+      <button id="btn-go-register" class="ghost">إنشاء حساب جديد</button>
+    </div>
+    <div style="text-align:center; margin-top:15px;">
+        <button id="btn-go-recover" class="ghost" style="border:none; text-decoration:underline; font-size:14px;">نسيت بياناتي؟ (استعادة)</button>
+    </div>
+  </div>
+
+  <div id="view-login" class="card hidden">
+    <h3>تسجيل الدخول إلى حسابك</h3>
+    <div style="display:flex; flex-direction:column; gap:12px; margin-top:15px;">
+      <input id="login-ola" placeholder="رقم حساب OLA (مثال: OLA 123456789-0)" dir="ltr" style="text-align:right;">
+      <input id="login-pass" type="password" placeholder="كلمة السر">
+      <button id="btn-login-submit">دخول</button>
+      <button id="btn-cancel-login" class="ghost danger">إلغاء الرجوع</button>
+      <div id="login-status" class="muted" style="text-align:center;"></div>
+    </div>
+  </div>
+
+  <div id="view-register" class="card hidden">
+    <h3>إنشاء حساب جديد</h3>
+    <div class="grid2">
+      <input id="in-name"     placeholder="الاسم الكامل"/>
+      <input id="in-dob"      placeholder="تاريخ الميلاد (مثال 1/1/2000)"/>
+      <input id="in-country"  placeholder="البلد"/>
+      <input id="in-city"     placeholder="المدينة"/>
+      <input id="in-job"      placeholder="المهنة"/>
+      <select id="in-gender">
+        <option value="">اختر الجنس</option>
+        <option value="male">ذكر</option>
+        <option value="female">أنثى</option>
+      </select>
+      <input id="in-pass" type="password" placeholder="قم بإنشاء كلمة سر قوية"/>
+      <input id="in-pass-confirm" type="password" placeholder="تأكيد كلمة السر"/>
+    </div>
+    
+    <div class="banner" style="margin-top:15px; border-color:var(--warn);">
+      <h4 style="margin:0 0 8px 0; color:var(--warn);">سؤال الأمان الإلزامي</h4>
+      <div class="muted" style="margin-bottom:8px;">سيفيدك هذا السؤال في استعادة الحساب لاحقاً.</div>
+      <div style="font-weight:bold; margin-bottom:8px; color:#fff;" id="lbl-sec-q">جاري توليد سؤال أمان...</div>
+      <input id="in-sec-a" placeholder="أدخل إجابتك هنا بوضوح" style="background:rgba(0,0,0,0.3); border-color:var(--warn);">
+    </div>
+
+    <div class="grid2" style="margin-top:12px">
+        <button id="btn-register">إنشاء الحساب</button>
+        <button id="btn-cancel-register" class="ghost danger">إلغاء</button>
+    </div>
+    <div class="muted" style="margin-top:6px; text-align:center;">تنبيه: الحساب الجديد يتضمن فترة مجانية لمدة 3 أيام فقط.</div>
+    <div id="reg-status" class="muted" style="margin-top:8px; text-align:center; font-weight:bold;"></div>
+  </div>
+
+  <div id="lock-banner" class="banner hidden"></div>
+
+  <div id="view-profile" class="card hidden">
+    <h3>الملف الشخصي</h3>
+    
+    <div class="rowline"><div>الاسم</div><div id="pf-name">—</div></div>
+    <div class="rowline"><div>تاريخ الميلاد</div><div id="pf-dob">—</div></div>
+    <div class="rowline"><div>البلد / المدينة</div><div id="pf-addr">—</div></div>
+    <div class="rowline"><div>المهنة</div><div id="pf-job">—</div></div>
+    <div class="rowline"><div>الجنس</div><div id="pf-gender">—</div></div>
+    <div class="rowline"><div>الأيدي (OLA)</div><div><span id="pf-ola" class="muted" dir="ltr"></span> <button id="btn-copy">📋 نسخ</button></div></div>
+    
+    <div class="stats-bar">
+      <div class="stat-item">
+        <span class="stat-label">المتابِعين</span>
+        <span id="pf-followers" class="stat-val">0</span>
+      </div>
+      <div class="stat-divider"></div>
+      <div class="stat-item">
+        <span class="stat-label">يُتابع</span>
+        <span id="pf-following" class="stat-val">0</span>
+      </div>
+    </div>
+
+    <div class="rowline"><div>الرصيد</div><div id="pf-balance" class="right">0</div></div>
+    <div class="rowline"><div>ينتهي في</div><div id="pf-exp" class="right">—</div></div>
+    <div class="right muted" id="pf-count"></div>
+    
+    <div style="margin-top:15px; text-align:center;">
+        <button id="btn-go-settings" class="ghost" style="border:1px solid var(--brand); width:auto; padding:8px 20px;">⚙️ إعدادات الحساب</button>
+    </div>
+  </div>
+
+  <div id="view-control" class="card hidden">
+    <h3>لوحة التحكم</h3>
+    
+    <h4>تجديد الحساب</h4>
+    <div class="grid2">
+      <select id="renew-months">
+        <option value="1">1 شهر (3,000,000 OLA)</option>
+        <option value="12">1 سنة (25,000,000 OLA)</option>
+      </select>
+      <button id="btn-renew">تجديد</button>
+    </div>
+  </div>
+
+  <div id="view-messages" class="card hidden">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+      <h3 style="margin:0">الرسائل المباشرة</h3>
+      <button id="btn-show-compose" style="width:auto; padding:8px 16px;">+ رسالة جديدة</button>
+    </div>
+
+    <div id="compose-box" class="card hidden" style="background:rgba(0,0,0,0.15); border:none; margin-bottom:15px; box-shadow:none;">
+      <h4>إرسال رسالة</h4>
+      <div class="grid2">
+        <input id="dm-to" placeholder="رقم OLA للمستلم">
+        <input id="dm-title" placeholder="موضوع الرسالة">
+      </div>
+      <textarea id="dm-body" placeholder="اكتب رسالتك هنا..." style="margin-top:8px; height:100px; resize:vertical;"></textarea>
+      
+      <div style="margin-top:10px;">
+        <label class="muted" style="display:block; margin-bottom:5px;">إرفاق صورة (اختياري)</label>
+        <input type="file" id="dm-photo" accept="image/*">
+      </div>
+
+      <div class="grid2" style="margin-top:12px;">
+        <button id="btn-dm-send">📤 إرسال</button>
+        <button id="btn-cancel-compose" class="danger">إلغاء</button>
+      </div>
+      <div id="dm-status" class="muted" style="margin-top:8px; text-align:center;"></div>
+    </div>
+
+    <div id="dm-list" class="list"></div>
+  </div>
+
+  <div id="view-notifs" class="card hidden">
+    <h3>الإشعارات</h3>
+    <div id="notif-list" class="list"></div>
+  </div>
+
+  <div id="view-recover" class="card hidden">
+    <h3>استعادة الحساب بالبيانات الشخصية</h3>
+    <div class="grid2">
+      <input id="rc-name"     placeholder="الاسم الكامل"/>
+      <input id="rc-dob"      placeholder="تاريخ الميلاد"/>
+      <input id="rc-country"  placeholder="البلد"/>
+      <input id="rc-city"     placeholder="المدينة"/>
+      <input id="rc-job"      placeholder="المهنة"/>
+      <button id="btn-recover">استعادة</button>
+      <button id="btn-cancel-recover" class="ghost danger">إلغاء</button>
+    </div>
+    <div id="rc-out" class="muted" style="margin-top:8px"></div>
+  </div>
+
+  <div id="view-change" class="card hidden">
+    <h3>تغيير المعلومات والإعدادات</h3>
+    <h4>التحقق (المعلومات القديمة)</h4>
+    <div class="grid2">
+      <input id="ch-old-name"    placeholder="الاسم القديم"/>
+      <input id="ch-old-dob"     placeholder="تاريخ الميلاد"/>
+      <input id="ch-old-country" placeholder="البلد القديم"/>
+      <input id="ch-old-city"    placeholder="المدينة القديمة"/>
+      <input id="ch-old-job"     placeholder="المهنة القديمة"/>
+      <button id="btn-verify-old">تحقق</button>
+    </div>
+    <div id="verify-status" class="muted" style="margin:8px 0;"></div>
+
+    <div id="change-form" class="hidden">
+      <h4>المعلومات الجديدة</h4>
+      <div class="grid2">
+        <input id="ch-new-name"    placeholder="الاسم الجديد"/>
+        <input id="ch-new-dob"     placeholder="تاريخ الميلاد الجديد"/>
+        <input id="ch-new-country" placeholder="البلد الجديد"/>
+        <input id="ch-new-city"    placeholder="المدينة الجديدة"/>
+        <input id="ch-new-job"     placeholder="المهنة الجديدة"/>
+        <button id="btn-apply-change">تطبيق التغيير</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ===== إعدادات الاتصال بقاعدة البيانات ===== */
+const SUPABASE_URL = "http://167.86.106.111:8000";
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyAgCiAgICAicm9sZSI6ICJhbm9uIiwKICAgICJpc3MiOiAic3VwYWJhc2UtZGVtbyIsCiAgICAiaWF0IjogMTY0MTc2OTIwMCwKICAgICJleHAiOiAxNzk5NTM1NjAwCn0.dc_X5iR_VP_qT0zsiyj_I_OZ2T9FtRU2BBNWN8Bu4GE"; 
+
+const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+/* ===== المساعدات والدوال الأساسية ===== */
+const $ = id => document.getElementById(id);
+const show = (id)=>["view-start","view-login","view-register","view-profile","view-control","view-messages","view-notifs","view-recover","view-change"]
+  .forEach(v=>{
+      const el = $(v);
+      if(el) el.classList.toggle("hidden", v!==id);
+  });
+const money = n => (Number(n)||0).toLocaleString();
+let me=null, countdownTimer=null, banTimerInterval=null;
+let currentSecurityQuestion = "";
+
+const securityQuestionsList = [
+    "ما هو اسم والدك؟",
+    "ما هو لونك المفضل؟",
+    "ما هو اسم حيوانك الأليف الأول؟",
+    "ما هو اسم صديق طفولتك المفضل؟",
+    "ما هي المدينة التي ولدت فيها؟",
+    "ما هو اسم حبيبتك/حبيبك الأول؟",
+    "ما هي أكلتك المفضلة؟"
+];
+
+const genderLabel = (code)=>{
+  if(code==='male') return 'ذكر';
+  if(code==='female') return 'أنثى';
+  return '—';
+};
+
+/* ===== نظام إدارة الحسابات المحفوظة (المشترك يتنقل بينهم) ===== */
+function getSavedAccounts() {
+    return JSON.parse(localStorage.getItem("ola_saved_accounts") || "[]");
+}
+
+function saveAccountToDevice(ola_id, name, avatar_url) {
+    let accs = getSavedAccounts();
+    let idx = accs.findIndex(a => a.ola_id === ola_id);
+    if(idx !== -1) {
+        accs[idx].name = name;
+        if(avatar_url) accs[idx].avatar_url = avatar_url;
+    } else {
+        accs.push({ ola_id, name, avatar_url });
+    }
+    localStorage.setItem("ola_saved_accounts", JSON.stringify(accs));
+}
+
+function renderSavedAccounts() {
+    const list = $("saved-accounts-list");
+    const container = $("saved-accounts-container");
+    const accs = getSavedAccounts();
+    
+    if(!accs.length) {
+        container.classList.add("hidden");
+        return;
+    }
+    
+    container.classList.remove("hidden");
+    list.innerHTML = "";
+    
+    accs.forEach(a => {
+        const div = document.createElement("div");
+        div.className = "msg-item";
+        div.style.cursor = "pointer";
+        div.style.alignItems = "center";
+        
+        const avatarSrc = a.avatar_url || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"><rect width="50" height="50" fill="%230a2e6d"></rect><text x="50%" y="50%" fill="%23fff" font-size="20" font-family="Arial" text-anchor="middle" dy=".3em">?</text></svg>';
+        
+        div.innerHTML = `
+          <img src="${avatarSrc}" class="msg-avatar">
+          <div class="msg-content" style="display:flex; justify-content:space-between; align-items:center;">
+             <div>
+               <div class="msg-name" style="color:var(--ink);">${a.name}</div>
+               <div class="msg-ola" dir="ltr">${a.ola_id}</div>
+             </div>
+             <button class="ghost danger" style="padding:4px 8px; width:auto; border:1px solid var(--danger); font-size:12px;" onclick="event.stopPropagation(); removeSavedAccount('${a.ola_id}')">إزالة 🗑</button>
+          </div>
+        `;
+        
+        // عند الضغط على الحساب، يدخل مباشرة (تبديل سريع)
+        div.onclick = () => {
+            localStorage.setItem("ola_id", a.ola_id);
+            initApp();
+        };
+        list.appendChild(div);
+    });
+}
+
+window.removeSavedAccount = (ola) => {
+    let accs = getSavedAccounts().filter(a => a.ola_id !== ola);
+    localStorage.setItem("ola_saved_accounts", JSON.stringify(accs));
+    if(localStorage.getItem("ola_id") === ola) {
+        localStorage.removeItem("ola_id");
+    }
+    renderSavedAccounts();
+};
+
+/* تنقل التبويبات */
+$("tab-profile").onclick = ()=>{ setActive("tab-profile"); show("view-profile"); refreshAll(); };
+$("tab-control").onclick = ()=>{ setActive("tab-control"); show("view-control");  refreshAll(); };
+$("tab-messages").onclick = ()=>{ setActive("tab-messages"); show("view-messages"); loadDigitalMail(); };
+$("tab-notifs").onclick  = ()=>{ setActive("tab-notifs");  show("view-notifs");  loadNotifications(); };
+$("tab-change").onclick  = ()=>{ setActive("tab-change");  show("view-change");  resetChangeForm(); };
+
+// زر التبديل يخرج للحظة لصفحة البداية دون حذف الحسابات المحفوظة
+$("btn-logout").onclick  = ()=>{ 
+    localStorage.removeItem("ola_id"); 
+    me = null;
+    initApp(); 
+};
+
+// زر التبديل من شاشة الحظر
+$("btn-switch-banned").onclick = () => {
+    if(banTimerInterval) clearInterval(banTimerInterval);
+    localStorage.removeItem("ola_id");
+    me = null;
+    $("ban-fullscreen-view").classList.add("hidden");
+    $("main-app-wrap").classList.remove("hidden");
+    initApp();
+};
+
+// أزرار الشاشة الأولى
+$("btn-go-login").onclick = ()=> {
+    $("login-ola").value = "";
+    $("login-pass").value = "";
+    $("login-status").textContent = "";
+    show("view-login");
+};
+$("btn-cancel-login").onclick = ()=> { show("view-start"); };
+$("btn-go-recover").onclick  = ()=> { show("view-recover"); };
+$("btn-cancel-recover").onclick = ()=> { show("view-start"); };
+
+$("btn-go-register").onclick = ()=> {
+    // اختيار سؤال أمان عشوائي عند فتح واجهة التسجيل
+    currentSecurityQuestion = securityQuestionsList[Math.floor(Math.random() * securityQuestionsList.length)];
+    $("lbl-sec-q").textContent = currentSecurityQuestion;
+    $("in-sec-a").value = "";
+    show("view-register");
+};
+$("btn-cancel-register").onclick = ()=> { show("view-start"); };
+
+$("btn-go-settings").onclick = ()=>{ setActive("tab-change"); show("view-change"); resetChangeForm(); };
+
+function setActive(id){ document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active")); $(id).classList.add("active"); }
+
+/* توليد أيدي OLA */
+function generateOLAID(){
+  const rand = Math.floor(Math.random()*900000000)+100000000;
+  const day  = Math.floor((Date.now()/(1000*60*60*24))%365);
+  return `OLA ${rand}-${day}`;
+}
+
+/* ===== تسجيل الدخول (Login) ===== */
+$("btn-login-submit").onclick = async () => {
+    const ola = $("login-ola").value.trim().toUpperCase();
+    const pass = $("login-pass").value.trim();
+    const out = $("login-status");
+    
+    if(!ola || !pass) { out.textContent = "⚠️ الرجاء إدخال رقم الحساب وكلمة السر."; return; }
+    
+    out.textContent = "⏳ جارٍ التحقق...";
+    out.style.color = "var(--muted)";
+    
+    const { data, error } = await client.from("profiles")
+        .select("ola_id, full_name, avatar_url, password")
+        .eq("ola_id", ola)
+        .maybeSingle();
+        
+    if(error || !data) { out.textContent = "❌ رقم الحساب غير موجود."; out.style.color = "var(--danger)"; return; }
+    
+    if(data.password !== pass) { out.textContent = "❌ كلمة السر خاطئة."; out.style.color = "var(--danger)"; return; }
+    
+    // نجاح تسجيل الدخول
+    saveAccountToDevice(data.ola_id, data.full_name, data.avatar_url);
+    localStorage.setItem("ola_id", data.ola_id);
+    out.textContent = "✅ تم تسجيل الدخول بنجاح.";
+    out.style.color = "var(--ok)";
+    
+    setTimeout(() => { initApp(); }, 500);
+};
+
+/* ===== التسجيل وإنشاء الحساب ===== */
+$("btn-register").onclick = async () => {
+    const name = $("in-name").value.trim();
+    const dob = $("in-dob").value.trim();
+    const country = $("in-country").value.trim();
+    const city = $("in-city").value.trim();
+    const job = $("in-job").value.trim();
+    const gender = $("in-gender").value;
+    const pass = $("in-pass").value.trim();
+    const passConf = $("in-pass-confirm").value.trim();
+    const secA = $("in-sec-a").value.trim();
+    const out = $("reg-status");
+
+    if (!name || !dob || !country || !city || !job || !gender || !pass || !secA) {
+        out.textContent = "⚠️ الرجاء ملء جميع الحقول بما فيها سؤال الأمان."; return;
+    }
+    if (pass !== passConf) {
+        out.textContent = "⚠️ كلمتا السر غير متطابقتين."; return;
+    }
+
+    const ola = generateOLAID();
+    out.textContent = "⏳ جارٍ إنشاء الحساب...";
+    out.style.color = "var(--muted)";
+    
+    const expires = new Date(); 
+    expires.setDate(expires.getDate() + 3);
+
+    const { error } = await client.from("profiles").insert([{
+        full_name: name, dob_text: dob, country: country, city: city, job_title: job, gender: gender,
+        ola_id: ola, balance: 0, vip_level: 1, vip_expires_on: expires.toISOString().split("T")[0],
+        is_banned: false, password: pass,
+        security_question: currentSecurityQuestion, security_answer: secA
+    }]);
+    
+    if (error) { out.textContent = "❌ حدث خطأ داخلي. تأكد من تحديث قاعدة البيانات."; out.style.color="var(--danger)"; console.error(error); return; }
+    
+    // حفظ الحساب محلياً لتسهيل الدخول
+    saveAccountToDevice(ola, name, null);
+    localStorage.setItem("ola_id", ola);
+    
+    out.textContent = "✅ تم الإنشاء. رقمك: " + ola;
+    out.style.color = "var(--ok)";
+    setTimeout(() => { initApp(); }, 1000);
+};
+
+/* ===== استعادة الحساب ===== */
+$("btn-recover").onclick = async ()=>{
+  const name=$("rc-name").value.trim();
+  const dob=$("rc-dob").value.trim();
+  const country=$("rc-country").value.trim();
+  const city=$("rc-city").value.trim();
+  const job=$("rc-job").value.trim();
+  const out=$("rc-out");
+  if(!name||!dob||!country||!city||!job){ out.textContent="⚠️ املأ جميع الحقول."; return; }
+  out.textContent="⏳ جارٍ التحقق...";
+  const { data, error } = await client.from("profiles")
+    .select("ola_id, full_name, avatar_url")
+    .match({ full_name:name, dob_text:dob, country, city, job_title:job })
+    .maybeSingle();
+  if(error || !data){ out.textContent="❌ المعلومات غير مطابقة."; return; }
+  
+  saveAccountToDevice(data.ola_id, data.full_name, data.avatar_url);
+  localStorage.setItem("ola_id", data.ola_id);
+  out.textContent="✅ تم الاستعادة بنجاح الدخول.";
+  setTimeout(() => { initApp(); }, 1000);
+};
+
+/* ===== تغيير المعلومات ===== */
+function resetChangeForm(){
+  $("verify-status").textContent="";
+  $("change-form").classList.add("hidden");
+  ["ch-old-name","ch-old-dob","ch-old-country","ch-old-city","ch-old-job","ch-new-name","ch-new-dob","ch-new-country","ch-new-city","ch-new-job"].forEach(id=>{ $(id).value=""; });
+}
+$("btn-verify-old").onclick = async ()=>{
+  const ola=localStorage.getItem("ola_id"); if(!ola) return;
+  const o={ name:$("ch-old-name").value.trim(), dob:$("ch-old-dob").value.trim(), country:$("ch-old-country").value.trim(), city:$("ch-old-city").value.trim(), job:$("ch-old-job").value.trim() };
+  if(!o.name||!o.dob||!o.country||!o.city||!o.job){ $("verify-status").textContent="⚠️ أدخل كل الحقول القديمة."; return; }
+  const { data } = await client.from("profiles")
+    .select("id").eq("ola_id",ola)
+    .match({ full_name:o.name, dob_text:o.dob, country:o.country, city:o.city, job_title:o.job })
+    .maybeSingle();
+  if(!data){ $("verify-status").textContent="❌ معلومات غير مطابقة."; return; }
+  $("verify-status").textContent="✅ تحقق ناجح — يمكنك تعديل معلوماتك الآن.";
+  $("change-form").classList.remove("hidden");
+};
+$("btn-apply-change").onclick = async ()=>{
+  const ola=localStorage.getItem("ola_id"); if(!ola) return;
+  const n={ name:$("ch-new-name").value.trim(), dob:$("ch-new-dob").value.trim(), country:$("ch-new-country").value.trim(), city:$("ch-new-city").value.trim(), job:$("ch-new-job").value.trim() };
+  if(!n.name||!n.dob||!n.country||!n.city||!n.job) return alert("أدخل كل الحقول الجديدة.");
+  await client.from("profiles").update({ full_name:n.name, dob_text:n.dob, country:n.country, city:n.city, job_title:n.job }).eq("ola_id",ola);
+  await client.from("notifications").insert([{ ola_id:ola, message:`تم تغيير معلومات الحساب`, amount:0 }]);
+  
+  // تحديث الاسم في الحسابات المحفوظة
+  saveAccountToDevice(ola, n.name, me? me.avatar_url : null);
+  
+  alert("✅ تم التحديث.");
+  resetChangeForm();
+  setActive("tab-profile"); show("view-profile"); refreshAll();
+};
+
+/* ===== قفل/فتح حسب الصلاحية (لانتهاء الـ VIP فقط) ===== */
+function lock(reasonHtml){
+  const lb=$("lock-banner");
+  lb.innerHTML=reasonHtml; lb.classList.remove("hidden");
+  ["tab-profile"].forEach(id=>{ $(id).disabled=true; });
+  $("tab-notifs").disabled=false;
+  $("tab-control").disabled=false;
+  $("btn-renew").disabled=false;
+  $("renew-months").disabled=false;
+}
+function unlock(){
+  $("lock-banner").classList.add("hidden");
+  ["tab-profile","tab-control","tab-notifs","tab-messages"].forEach(id=>{ $(id).disabled=false; });
+}
+
+/* ===== عدّاد الصلاحية (VIP) ===== */
+function startCountdown(exp){
+  clearInterval(countdownTimer);
+  const el=$("pf-count");
+  if(!exp){ el.textContent=""; return; }
+  countdownTimer = setInterval(()=>{
+    const diff = new Date(exp) - new Date();
+    if(diff<=0){ el.textContent="⛔ انتهت الصلاحية"; clearInterval(countdownTimer); return; }
+    const d=Math.floor(diff/(1000*60*60*24));
+    const h=Math.floor((diff%(1000*60*60*24))/(1000*60*60));
+    const m=Math.floor((diff%(1000*60*60))/(1000*60));
+    const s=Math.floor((diff%(1000*60))/1000);
+    el.textContent = `الوقت المتبقي: ${d}ي ${h}س ${m}د ${s}ث`;
+    el.style.color = d<3? "#ffd7d7":"#d7e6ff";
+  },1000);
+}
+
+/* ===== عداد الحظر الشامل الكامل ===== */
+function startBanTimer(endTimeIso) {
+    if(banTimerInterval) clearInterval(banTimerInterval);
+    const targetTime = new Date(endTimeIso).getTime();
+    
+    function updateSimTimer() {
+        const now = new Date().getTime();
+        const diff = targetTime - now;
+        
+        if (diff <= 0) {
+            $("bf-countdown-box").innerHTML = `<div style="grid-column: span 5; color: var(--ok); font-weight: bold; padding: 10px; font-size: 20px;">🎉 انتهت فترة الحظر! جارِ استعادة الحساب...</div>`;
+            clearInterval(banTimerInterval);
+            
+            const olaId = localStorage.getItem("ola_id");
+            if(olaId) {
+                client.from("profiles").update({ is_banned: false }).eq("ola_id", olaId).then(() => {
+                    setTimeout(() => { location.reload(); }, 1500); 
+                });
+            } else {
+                setTimeout(() => { location.reload(); }, 1500); 
+            }
+            return;
+        }
+        
+        const months = Math.floor(diff / (1000 * 60 * 60 * 24 * 30));
+        const days = Math.floor((diff % (1000 * 60 * 60 * 24 * 30)) / (1000 * 60 * 60 * 24));
+        const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+        const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+        const secs = Math.floor((diff % (1000 * 60)) / 1000);
+        
+        $("bf-mo").textContent = String(months).padStart(2, '0');
+        $("bf-d").textContent = String(days).padStart(2, '0');
+        $("bf-h").textContent = String(hours).padStart(2, '0');
+        $("bf-m").textContent = String(mins).padStart(2, '0');
+        $("bf-s").textContent = String(secs).padStart(2, '0');
+    }
+    
+    updateSimTimer();
+    banTimerInterval = setInterval(updateSimTimer, 1000);
+}
+
+async function getProfile(){
+  const ola=localStorage.getItem("ola_id"); if(!ola) return null;
+  const { data, error } = await client.from("profiles").select("*").eq("ola_id", ola).maybeSingle();
+  if(error) return null;
+  return data;
+}
+
+async function refreshAll(){
+  me = await getProfile();
+  if(!me) {
+      // الحساب محذوف من الداتا بيز ربما
+      localStorage.removeItem("ola_id");
+      initApp();
+      return;
+  }
+  
+  // تحديث بيانات الحساب المحفوظة أوتوماتيكياً
+  saveAccountToDevice(me.ola_id, me.full_name, me.avatar_url);
+  
+  if(me.is_banned){
+      let isBanExpired = false;
+      if (me.ban_until) {
+          const diff = new Date(me.ban_until).getTime() - new Date().getTime();
+          if (diff <= 0) { isBanExpired = true; }
+      }
+
+      if (isBanExpired) {
+          await client.from("profiles").update({ is_banned: false }).eq("ola_id", me.ola_id);
+          me.is_banned = false; 
+      } else {
+          $("main-app-wrap").classList.add("hidden"); 
+          $("ban-fullscreen-view").classList.remove("hidden"); 
+          
+          $("bf-reason").textContent = me.ban_reason || "انتهاك عام لقواعد وسياسات نظام OLA";
+          
+          if (me.ban_until) {
+              $("bf-countdown-box").style.display = "grid";
+              const endDate = new Date(me.ban_until);
+              const dateOptions = { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute:'2-digit' };
+              $("bf-duration").textContent = "حتى " + endDate.toLocaleDateString('ar-EG', dateOptions);
+              startBanTimer(me.ban_until);
+          } else {
+              $("bf-countdown-box").style.display = "none";
+              $("bf-duration").textContent = "حظر دائم أبدي وغير محدد بمدة";
+          }
+          return; 
+      }
+  }
+
+  $("ban-fullscreen-view").classList.add("hidden");
+  $("main-app-wrap").classList.remove("hidden");
+  unlock();
+
+  const expired = me.vip_expires_on ? (new Date(me.vip_expires_on) - new Date()) < 0 : false;
+  if (expired){
+    lock(`<div class="banner warn"><b>عذرًا، انتهت صلاحية حسابك.</b><br>قم بالتجديد من لوحة التحكم ثم أعد المحاولة.</div>`);
+  }
+
+  $("pf-name").textContent = me.full_name||"—";
+  $("pf-dob").textContent  = me.dob_text||"—";
+  $("pf-addr").textContent = `${me.country||"—"} / ${me.city||"—"}`;
+  $("pf-job").textContent  = me.job_title||"—";
+  $("pf-gender").textContent = genderLabel(me.gender);
+  $("pf-ola").textContent  = me.ola_id||"—";
+  $("pf-balance").textContent = money(me.balance);
+  $("pf-exp").textContent  = me.vip_expires_on||"—";
+  startCountdown(me.vip_expires_on);
+  
+  try {
+    const { count: fers } = await client.from("follows").select("*", { count: "exact", head: true }).eq("following_ola", me.ola_id);
+    const { count: fIng } = await client.from("follows").select("*", { count: "exact", head: true }).eq("follower_ola", me.ola_id);
+    $("pf-followers").textContent = fers || 0;
+    $("pf-following").textContent = fIng || 0;
+  } catch(e) {}
+
+  if(me.avatar_url){
+    const img = document.getElementById("pf-avatar");
+    if(img) img.src = me.avatar_url;
+  }
+}
+
+/* ===== لوحة التحكم والتجديد ===== */
+
+$("btn-renew").onclick = async ()=>{
+  const months = parseInt($("renew-months").value,10);
+  let cost = months === 1 ? 3000000 : (months === 12 ? 25000000 : months * 3000000);
+
+  if((me.balance||0) < cost) return alert("الرصيد غير كافٍ.");
+  const base = me.vip_expires_on? new Date(me.vip_expires_on) : new Date();
+  base.setMonth(base.getMonth()+months);
+  const newExp = base.toISOString().split("T")[0];
+
+  await client.from("profiles").update({ vip_expires_on: newExp, balance: (me.balance - cost) }).eq("ola_id", me.ola_id);
+  await client.from("transactions").insert([{ from_ola: me.ola_id, to_ola: 'treasury', amount: cost, fee:0, action:'تجديد' }]);
+  await client.from("notifications").insert([{ ola_id: me.ola_id, message:`تم تجديد الحساب لمدة ${months === 12 ? 'سنة كاملة' : 'شهر'}`, amount: -cost }]);
+
+  alert("✅ تم التجديد بنجاح.");
+  refreshAll();
+};
+
+/* ===== الإشعارات ===== */
+async function loadNotifications(){
+  const ola=localStorage.getItem("ola_id"); if(!ola) return;
+  const { data, error } = await client.from("notifications").select("*").eq("ola_id", ola).order("id",{ascending:false});
+  const box = $("notif-list");
+  if(error || !data || !data.length){ box.innerHTML = `<div class="muted">لا إشعارات حتى الآن.</div>`; return; }
+  box.innerHTML = "";
+  data.forEach(n=>{
+    const div = document.createElement("div");
+    div.className="item";
+    const dt = new Date(n.created_at).toLocaleString();
+    const amt = (n.amount>0? `+${money(n.amount)}` : (n.amount<0? `${money(n.amount)}` : ''));
+    div.innerHTML = `<div><b>${n.message}</b></div><div class="muted">${dt} ${amt? " • "+amt+" OLA": ""}</div>`;
+    box.appendChild(div);
+  });
+}
+
+/* ===== إدارة الرسائل والصور الجديدة ===== */
+$("btn-show-compose").onclick = () => $("compose-box").classList.remove("hidden");
+$("btn-cancel-compose").onclick = () => {
+    $("compose-box").classList.add("hidden");
+    $("dm-to").value=""; $("dm-title").value=""; $("dm-body").value=""; $("dm-photo").value=""; $("dm-status").textContent="";
+};
+
+$("btn-dm-send").onclick = async () => {
+    const ola = localStorage.getItem("ola_id");
+    if(!ola) return alert("⚠️ الرجاء تسجيل الدخول.");
+    
+    const to = $("dm-to").value.trim().toUpperCase();
+    const title = $("dm-title").value.trim();
+    const body = $("dm-body").value.trim();
+    
+    if(!to || !title || !body) return alert("⚠️ الرجاء تعبئة رقم المستلم، الموضوع ونص الرسالة.");
+    
+    const out = $("dm-status");
+    out.textContent = "⏳ جارٍ الإرسال...";
+    
+    let imgUrl = null;
+    const fileInput = $("dm-photo");
+    if(fileInput.files.length > 0) {
+        const file = fileInput.files[0];
+        const fileName = `msg_${Date.now()}_${file.name.split('.').pop()}`;
+        const { error:uploadErr } = await client.storage.from("avatars").upload(fileName, file, { upsert:true });
+        if(uploadErr) { out.textContent = "❌ فشل رفع الصورة المرفقة."; return; }
+        const { data } = client.storage.from("avatars").getPublicUrl(fileName);
+        imgUrl = data.publicUrl;
+    }
+
+    const { error } = await client.from("digital_mail").insert([{ 
+        from_ola: ola, to_ola: to, title: title, body: body, image_url: imgUrl 
+    }]);
+
+    if(error) return out.textContent = "❌ خطأ بالإرسال: " + error.message;
+
+    $("btn-cancel-compose").click();
+    alert("✅ تم إرسال الرسالة بنجاح!");
+    loadDigitalMail();
+};
+
+async function loadDigitalMail(){
+  const meID = localStorage.getItem("ola_id");
+  if(!meID) return;
+  const box = $("dm-list");
+  box.innerHTML = `<div class="muted">⏳ جارٍ تحميل الرسائل...</div>`;
+
+  const { data: msgs, error } = await client.from("digital_mail")
+    .select("*")
+    .or(`from_ola.eq.${meID},to_ola.eq.${meID}`)
+    .order("id", { ascending:false });
+
+  if(error || !msgs) { box.innerHTML = `<div class="muted">❌ فشل تحميل الرسائل.</div>`; return; }
+  if(!msgs.length){ box.innerHTML = `<div class="muted" style="text-align:center; padding:20px;">📭 صندوق الرسائل فارغ.</div>`; return; }
+
+  const relatedIDs = [...new Set(msgs.map(m=>m.from_ola).concat(msgs.map(m=>m.to_ola)))];
+  const { data: profiles } = await client.from("profiles").select("ola_id, full_name, avatar_url").in("ola_id", relatedIDs);
+  
+  const profMap = {};
+  if(profiles) { profiles.forEach(p => { profMap[p.ola_id] = p; }); }
+
+  box.innerHTML = "";
+  msgs.forEach(m => {
+    const isMe = (m.from_ola === meID);
+    const otherID = isMe ? m.to_ola : m.from_ola;
+    const otherUser = profMap[otherID] || { full_name: "حساب غير معروف", avatar_url: "" };
+    const avatarSrc = otherUser.avatar_url || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"><rect width="50" height="50" fill="%230a2e6d"></rect><text x="50%" y="50%" fill="%23fff" font-size="20" font-family="Arial" text-anchor="middle" dy=".3em">?</text></svg>';
+    const dt = new Date(m.created_at).toLocaleString();
+    
+    const msgDiv = document.createElement("div");
+    msgDiv.className = "msg-item";
+    
+    let attachHtml = m.image_url ? `<img src="${m.image_url}" class="msg-img" alt="مرفق">` : "";
+
+    msgDiv.innerHTML = `
+      <img src="${avatarSrc}" class="msg-avatar">
+      <div class="msg-content">
+         <div class="msg-header">
+            <div>
+               <div class="msg-name">${otherUser.full_name}</div>
+               <div class="msg-ola" dir="ltr">${otherID}</div>
+            </div>
+            <div class="msg-badge ${isMe ? 'out' : 'in'}">${isMe ? '📤 صادر' : '📥 وارد'}</div>
+         </div>
+         <div class="muted" style="font-size:11px; margin-bottom:8px;">${dt}</div>
+         <div class="msg-title">${m.title}</div>
+         <div class="msg-body">${m.body}</div>
+         ${attachHtml}
+      </div>
+    `;
+    box.appendChild(msgDiv);
+  });
+}
+
+/* ===== نسخ الأيدي ===== */
+$("btn-copy").onclick = ()=>{
+  const text = $("pf-ola").textContent || "";
+  if(!text) return;
+  navigator.clipboard?.writeText(text).then(()=>alert("تم نسخ الأيدي."))
+  .catch(()=>{
+    const ta=document.createElement("textarea"); ta.value=text; document.body.appendChild(ta); ta.select();
+    try{ document.execCommand("copy"); alert("تم نسخ الأيدي."); }catch{ alert("انسخ يدويًا: "+text); }
+    ta.remove();
+  });
+};
+
+/* ===== بدء التطبيق ===== */
+async function initApp(){
+  const ola = localStorage.getItem("ola_id");
+  if(!ola){ 
+      $("topbar").style.display="none"; 
+      renderSavedAccounts(); // إظهار الحسابات المحفوظة إن وجدت
+      show("view-start"); 
+      return; 
+  }
+  $("topbar").style.display="flex";
+  setActive("tab-profile");
+  show("view-profile");
+  await refreshAll();
+}
+window.onload = initApp;
+
+// تحويل الأرقام
+function convertArabicNumbersToEnglish(text) {
+  if (!text) return text;
+  const arabic = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
+  const english = ['0','1','2','3','4','5','6','7','8','9'];
+  arabic.forEach((a,i)=> text = text.replaceAll(a, english[i]));
+  return text;
+}
+function applyNumberConversion() {
+  document.querySelectorAll("body *").forEach(el=>{
+    if(el.children.length===0 && el.innerText){
+      const newText = convertArabicNumbersToEnglish(el.innerText);
+      if(newText !== el.innerText) el.innerText = newText;
+    }
+  });
+}
+window.addEventListener("load", applyNumberConversion);
+const observer = new MutationObserver(() => applyNumberConversion());
+observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+
+// إضافات ديناميكية للواجهة
+document.addEventListener("DOMContentLoaded", () => {
+  const controlView = document.getElementById("view-control");
+  if(controlView && !document.getElementById("search-ola-id")){
+    controlView.insertAdjacentHTML('beforeend', `
+      <hr style="border-color:#d4af3755;opacity:.7;margin:14px 0">
+      <h4>🤝 نظام البحث والمتابعة</h4>
+      <div class="grid2">
+        <input id="search-ola-id" placeholder="أدخل رقم OLA للحساب">
+        <button id="btn-search-user">🔍 ابحث وتابع الحساب</button>
+      </div>
+      
+      <div id="search-res-card" class="item hidden" style="margin-top:10px; border-color:var(--brand);">
+         <div style="font-weight:bold; font-size:17px; margin-bottom:4px;" id="res-name">—</div>
+         <div class="muted" style="margin-bottom:8px;" id="res-ola" dir="ltr">—</div>
+         <div class="grid2" style="margin-bottom:10px; background:rgba(0,0,0,0.1); padding:8px; border-radius:8px; text-align:center;">
+            <div>المتابِعين<br><b id="res-followers" style="color:var(--brand); font-size:18px;">0</b></div>
+            <div>يُتابع<br><b id="res-following" style="color:var(--brand); font-size:18px;">0</b></div>
+         </div>
+         <button id="btn-follow-toggle">🤝 متابعة</button>
+      </div>
+    `);
+
+    $("btn-search-user").onclick = async () => {
+      const myOla = localStorage.getItem("ola_id");
+      const targetOla = convertArabicNumbersToEnglish($("search-ola-id").value.trim()).toUpperCase();
+      if(!targetOla) return alert("⚠️ الرجاء إدخال رقم OLA للمستخدم المراد البحث عنه.");
+      if(targetOla === myOla) return alert("⚠️ لا يمكنك متابعة حسابك الشخصي.");
+
+      const { data: targetProfile, error: pErr } = await client.from("profiles").select("full_name, ola_id").eq("ola_id", targetOla).maybeSingle();
+      if(pErr || !targetProfile) {
+        $("search-res-card").classList.add("hidden");
+        return alert("❌ لم يتم العثور على حساب مطابق لهذا الرقم.");
+      }
+
+      const { count: tFollowers } = await client.from("follows").select("*", { count: "exact", head: true }).eq("following_ola", targetOla);
+      const { count: tFollowing } = await client.from("follows").select("*", { count: "exact", head: true }).eq("follower_ola", targetOla);
+      const { data: alreadyFollowing } = await client.from("follows").select("id").match({ follower_ola: myOla, following_ola: targetOla }).maybeSingle();
+
+      $("search-res-card").classList.remove("hidden");
+      $("res-name").textContent = targetProfile.full_name;
+      $("res-ola").textContent = targetProfile.ola_id;
+      $("res-followers").textContent = tFollowers || 0;
+      $("res-following").textContent = tFollowing || 0;
+
+      const followBtn = $("btn-follow-toggle");
+      if(alreadyFollowing) {
+        followBtn.textContent = "❌ إلغاء المتابعة";
+        followBtn.className = "danger";
+        followBtn.onclick = async () => {
+          await client.from("follows").delete().match({ follower_ola: myOla, following_ola: targetOla });
+          alert("✅ تم إلغاء المتابعة بنجاح.");
+          $("btn-search-user").click();
+          refreshAll();
+        };
+      } else {
+        followBtn.textContent = "🤝 متابعة الحساب";
+        followBtn.className = "";
+        followBtn.onclick = async () => {
+          await client.from("follows").insert([{ follower_ola: myOla, following_ola: targetOla }]);
+          await client.from("notifications").insert([{ ola_id: targetOla, message: `قام الحساب [${me.full_name}] بمتابعتك الآن.`, amount: 0 }]);
+          alert("✅ تمت المتابعة بنجاح.");
+          $("btn-search-user").click(); 
+          refreshAll();
+        };
+      }
+    };
+  }
+
+  const changeView = document.getElementById("view-change");
+  if(changeView && !document.getElementById("pf-photo")) {
+      changeView.insertAdjacentHTML('beforeend', `
+      <hr style="border-color:#d4af3755;opacity:.7;margin:14px 0">
+      <h4>الصورة الشخصية</h4>
+      <input type="file" id="pf-photo" accept="image/*" style="margin-bottom:8px">
+      <button id="btn-upload-photo">رفع وتغيير الصورة</button>
+      <div id="photo-status" class="muted" style="margin-top:6px"></div>
+      
+      <hr style="border-color:#d4af3755;opacity:.7;margin:14px 0">
+      <h4>🔐 تغيير كلمة السر</h4>
+      <input id="old-pass" type="password" placeholder="كلمة السر القديمة" style="margin-bottom:8px">
+      <input id="new-pass" type="password" placeholder="كلمة السر الجديدة" style="margin-bottom:8px">
+      <button id="btn-change-pass">تغيير كلمة السر</button>
+      <div id="pass-status" class="muted" style="margin-top:6px"></div>
+      `);
+  }
+
+  const profileView = document.getElementById("view-profile");
+  if(profileView && !document.getElementById("pf-avatar")){
+    const row = document.createElement("div"); 
+    row.style.textAlign = "center";
+    row.style.marginBottom = "20px";
+    row.innerHTML = `<img id="pf-avatar" src='data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="110" height="110"><rect width="110" height="110" fill="%230a2e6d"></rect><text x="50%" y="50%" fill="%23fff" font-size="40" font-family="Arial" text-anchor="middle" dy=".3em">؟</text></svg>' style="width:110px;height:110px;border-radius:50%;object-fit:cover;border:3px solid var(--brand);box-shadow:0 4px 15px rgba(0,0,0,0.3); background:#07224e;">`;
+    profileView.insertBefore(row, profileView.children[1]);
+  }
+});
+
+// الأحداث المجمعة للصور وتغيير كلمة السر
+document.addEventListener("click", async (ev)=>{
+  const ola = localStorage.getItem("ola_id");
+  
+  if(ev.target.id === "btn-upload-photo"){
+    const file = document.getElementById("pf-photo").files[0];
+    const out  = document.getElementById("photo-status");
+    if(!file) return out.textContent = "⚠️ الرجاء اختيار صورة";
+    if(!ola) return out.textContent="⚠️ لا يوجد حساب";
+    out.textContent = "⏳ جارٍ الرفع...";
+    const fileName = `${ola}_${Date.now()}.${file.name.split('.').pop()}`;
+    const { error:uploadErr } = await client.storage.from("avatars").upload(fileName, file, { upsert:true });
+    if(uploadErr) return out.textContent = "❌ فشل رفع الصورة";
+    const { data } = client.storage.from("avatars").getPublicUrl(fileName);
+    await client.from("profiles").update({ avatar_url:data.publicUrl }).eq("ola_id", ola);
+    
+    // تحديث الصورة في الحسابات المحفوظة
+    saveAccountToDevice(ola, me? me.full_name : "حسابك", data.publicUrl);
+    
+    out.textContent = "✅ تم تحديث الصورة";
+    refreshAll();
+  }
+
+  if (ev.target.id === "btn-change-pass") {
+    ev.stopImmediatePropagation(); ev.preventDefault();
+    const oldEl = $("old-pass"), newEl = $("new-pass"), out = $("pass-status");
+    if (!ola || !oldEl || !newEl || !out) return;
+    const oldP = convertArabicNumbersToEnglish(oldEl.value.trim()), newP = convertArabicNumbersToEnglish(newEl.value.trim());
+    if (!newP) return out.textContent = "⚠️ أدخل كلمة السر الجديدة.";
+    const { data: user, error } = await client.from("profiles").select("id, password").eq("ola_id", ola).maybeSingle();
+    if (error || !user) return out.textContent = "❌ لم يتم العثور على الحساب.";
+    if (user.password && user.password !== oldP) return out.textContent = "❌ كلمة السر القديمة غير صحيحة.";
+    const { error: upErr } = await client.from("profiles").update({ password: newP }).eq("id", user.id);
+    if (upErr) return out.textContent = "❌ خطأ أثناء التحديث: " + upErr.message;
+    out.textContent = user.password ? "✅ تم تغيير كلمة السر بنجاح." : "✅ تم تعيين كلمة سر لحسابك لأول مرة.";
+    oldEl.value = ""; newEl.value = "";
+  }
+}, true);
+</script>
+</body>
+</html>
